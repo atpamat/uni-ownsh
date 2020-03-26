@@ -5,13 +5,19 @@
 #include <unistd.h> // fork
 #include <stdlib.h> // exit
 #include <sys/wait.h> //waitpid
+#include <dirent.h> // opendir
 const int ARG_MAX = 2097152;
 
+void ownsh_init(void);
 void ownsh_loop(void);
 int execute_command(char *s, int n);
 void split_string(char *s, char ***result);
+char* program_pathfinder(char *name);
+char** path_get_dirs(char *path);
 
 int main(int argc, char **argv) {
+
+    ownsh_init();
     
     ownsh_loop();
 
@@ -41,8 +47,7 @@ int execute_command(char *s, int n) {
         exitcode = -1;
         goto cleanup;
     }
-    command = (char*)malloc(sizeof(char)*(strlen(args[0])+1));
-    strcpy(command, args[0]);
+    command = program_pathfinder(args[0]);
 
     pid_t pid = fork();
     if (pid == -1) {
@@ -121,4 +126,91 @@ void split_string(char *s, char ***result) {
         (*result)[i][len] = '\0';
     }
     (*result)[parts] = NULL;
+}
+
+void ownsh_init() {
+
+}
+
+
+char* program_pathfinder(char *name) {
+    char *progpath = NULL;
+    char *path = getenv("PATH");
+    if (path == NULL) goto notfound;
+    if (strchr(name, '/') != NULL) goto notfound;
+    char **dirpaths = path_get_dirs(path);
+    char **dirpath;
+    if (dirpaths == NULL) goto notfound;
+
+    dirpath = dirpaths;
+    while (*dirpath != NULL) {
+        DIR *dir = opendir(*dirpath);
+        if (dir == NULL) {
+            dirpath++;
+            continue;
+        }
+        struct dirent *d;
+        while (d = readdir(dir)) {
+            if(progpath) continue;
+            if (strcmp(d->d_name, name)) continue;
+            size_t len = strlen(name) + strlen(*dirpath);
+            if ((*dirpath)[strlen(*dirpath)-1] != '/')
+                len++;
+            progpath = (char*)malloc(sizeof(char) * (len+1));
+            strcpy(progpath, *dirpath);
+            len = strlen(*dirpath);
+            if ((*dirpath)[strlen(*dirpath)-1] != '/') {
+                progpath[len]='/';
+                len++;
+            }
+            strcpy(progpath+len,name);
+        }
+        if (progpath) goto exit;
+        dirpath++;
+    }
+exit:
+    dirpath = dirpaths;
+    while (*dirpath) {
+        free(*dirpath);
+        dirpath++;
+    }
+    free(dirpaths);
+    if (progpath) return progpath;
+
+notfound:
+    progpath = (char*)malloc(sizeof(char) * (strlen(name) + 1));
+    strcpy(progpath, name);
+    return progpath;
+}
+
+char** path_get_dirs(char *path) {
+    char** dirs = NULL;
+    size_t pos = 0;
+    size_t paths = 1;
+    while (path[pos] != '\0') {
+        if (path[pos] == ':') paths++;
+        pos++;
+    }
+    dirs = (char**)malloc(sizeof(char*) * paths);
+    paths = 0;
+    pos = 0;
+    while (path[pos] != '\0') {
+        if (path[pos] != '/') {
+            while (path[pos+1] != '\0' && path[pos] != ':')
+                pos++;
+            pos++;
+            continue;
+        }
+        size_t spos = pos;
+        while (path[pos] != '\0' && path[pos] != ':') {
+            pos++;
+        }
+        size_t len = pos - spos;
+        dirs[paths] = (char*)malloc(sizeof(char) * (len+1));
+        strncpy(dirs[paths], path+spos, len);
+        dirs[paths][len] = '\0';
+        paths++;
+    }
+    dirs[paths] = NULL;
+    return dirs;
 }
