@@ -1,5 +1,5 @@
 #include <stdio.h> // fgets, fprintf, fflush
-#include <stdlib.h> // EXIT_SUCCESS
+#include <stdlib.h> // EXIT_SUCCESS, getenv, putenv, setenv
 #include <string.h> // strlen, strncpy
 #include <sys/types.h> // pid_t
 #include <unistd.h> // fork
@@ -30,25 +30,42 @@ void ownsh_loop(void) {
 }
 
 int execute_command(char *s, int n) {
-    char *command;
-    char **args;
+    char *command = NULL;
+    char **args = NULL;
     char *const env[] = {NULL};
+    int exitcode = 0;
+    char **farg; // for cleanup
 
-    char **splitcomm = NULL;
-    split_string(s, &splitcomm);
-    if (splitcomm[0] == NULL) return -1;
-    command = splitcomm[0];
-    args = splitcomm;
+    split_string(s, &args);
+    if (args[0] == NULL) {
+        exitcode = -1;
+        goto cleanup;
+    }
+    command = (char*)malloc(sizeof(char)*(strlen(args[0])+1));
+    strcpy(command, args[0]);
 
     pid_t pid = fork();
-    if (pid == -1) return 0; // read errno
+    if (pid == -1) {
+        exitcode = 0; // read errno
+        goto cleanup;
+    }
     if (pid == 0) { // child process
         int exitcode = execve(command, args, env);
         exit(exitcode);
     }
 
     waitpid(pid,  NULL, 0);
-    return 0;
+
+cleanup:
+    free(command);
+    farg = args;
+    if (farg == NULL) return exitcode;
+    while(*farg) {
+        free(*farg);
+        farg++;
+    }
+    free(args);
+    return exitcode;
 }
 
 void split_string(char *s, char ***result) {
