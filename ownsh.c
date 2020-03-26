@@ -1,5 +1,6 @@
-#include <stdio.h> // fgets
-#include <string.h> // strlen
+#include <stdio.h> // fgets, fprintf, fflush
+#include <stdlib.h> // EXIT_SUCCESS
+#include <string.h> // strlen, strncpy
 #include <sys/types.h> // pid_t
 #include <unistd.h> // fork
 #include <stdlib.h> // exit
@@ -14,12 +15,14 @@ int main(int argc, char **argv) {
     
     ownsh_loop();
 
-    return 0;
+    return EXIT_SUCCESS;
 }
 
 void ownsh_loop(void) {
     char s[ARG_MAX];
     while (1) {
+        fprintf(stdout, "\033[32;1mownsh$\033[0m ");
+        fflush(stdout);
         if (fgets(s, ARG_MAX, stdin) != NULL) {
             execute_command(s, strlen(s));
         }
