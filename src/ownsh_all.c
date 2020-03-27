@@ -41,6 +41,11 @@ int execute_command(char *s, int n) {
         exitcode = -1;
         goto cleanup;
     }
+    ownshcmdf cmdf = ownsh_get_cmd_by_name(args[0]);
+    if (cmdf != NULL) {
+        cmdf(args);
+        goto cleanup;
+    }
     command = program_pathfinder(args[0]);
 
     pid_t pid = fork();
