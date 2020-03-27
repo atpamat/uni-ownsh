@@ -34,7 +34,12 @@ int execute_command(char *s, int n) {
     int exitcode = 0;
     char **farg; // for cleanup
 
-    args = ownsh_arg_splitter(s);
+    stream_rdr ownstdin, ownstdout, ownstderr;
+    ownstdin = init_stream_redirect();
+    ownstdout = init_stream_redirect();
+    ownstderr = init_stream_redirect();
+
+    args = ownsh_arg_splitter(s, &ownstdin, &ownstdout, &ownstderr);
     if (args == NULL) {
         return -1;
     }
@@ -58,6 +63,39 @@ int execute_command(char *s, int n) {
         goto cleanup;
     }
     if (pid == 0) { // child process
+        for (int i = 0; i < ownstdin->fdc; ++i) {
+            printf("test0\n");
+            char *dstfile = dupstr(ownstdin->fds[i]);
+            if (strcmp(dstfile, "&1") && strcmp(dstfile, "&2")) {
+                freopen(ownstdin->fds[i], "r", stdin);
+            } else {
+                int dststr = dstfile[1] - '0';
+                dup2(dststr,0);
+            }
+        }
+        for (int i = 0; i < ownstdout->fdc; ++i) {
+            char mode[2] = "w";
+            char *dstfile = dupstr(ownstdout->fds[i]);
+            if (strcmp(dstfile, "&0") && strcmp(dstfile, "&2")) {
+                if (ownstdout->modes[i] == OSTR_APPEND) mode[0] = 'a';
+                freopen(ownstdout->fds[i], mode, stdout);
+            } else {
+                int dststr = dstfile[1] - '0';
+                dup2(1,dststr);
+            }
+        }
+        for (int i = 0; i < ownstderr->fdc; ++i) {
+            printf("test2\n");
+            char mode[2] = "w";
+            char *dstfile = dupstr(ownstderr->fds[i]);
+            if (strcmp(dstfile, "&0") && strcmp(dstfile, "&2")) {
+                if (ownstderr->modes[i] == OSTR_APPEND) mode[0] = 'a';
+                freopen(ownstderr->fds[i], mode, stderr);
+            } else {
+                int dststr = dstfile[1] - '0';
+                dup2(2,dststr);
+            }
+        }
         int exitcode = execve(command, args, env);
         exit(exitcode);
     }

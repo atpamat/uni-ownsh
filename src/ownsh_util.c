@@ -75,7 +75,8 @@ int ownsh_match_path(const char *pattern, glob_t *globs) {
     return glob(pattern, flags, NULL, globs);
 }
 
-char** ownsh_arg_splitter(char *s) {
+char** ownsh_arg_splitter(char *s, stream_rdr *sin, stream_rdr *sout
+, stream_rdr *serr) {
     char **args = (char**)NULL;
     const int ARG_BUFF = 40;
     const int STR_BUFF = 200;
@@ -85,6 +86,8 @@ char** ownsh_arg_splitter(char *s) {
     args = (char**) malloc(argn * sizeof(char*));
     int pos = 0;
     char inquotes=0;
+    stream_rdr *writetostream = NULL;
+    int stream_mode = OSTR_NONE;
     while (s[pos] != '\0') {
         while (s[pos] != '\0'
             && (s[pos] == ' ' || s[pos] == '\t' || s[pos] == '\n')) {
@@ -93,10 +96,37 @@ char** ownsh_arg_splitter(char *s) {
         if (s[pos] == '\0')
             break;
 
+        if (s[pos] == '>' || s[pos] == '<') {
+            stream_mode = OSTR_OVERWRITE;
+            if (pos > 0 && s[pos] == '>') {
+                if ((s[pos-1] == '1' || s[pos-1] == '2')
+                    && (pos == 1 || s[pos-2] == ' ' || s[pos-2] == '\t'
+                    || s[pos-2] == 'n')) {
+                    if (s[pos-1] == '1')
+                        writetostream = sout;
+                    else
+                        writetostream = serr;
+                } else if (s[pos] == '>') {
+                    writetostream = sout;
+                }
+            } else if (s[pos] == '>') {
+                writetostream = sout;
+            }
+            if (s[pos] == '<')
+                writetostream = sin;
+            if (s[pos+1] == s[pos]) {
+                stream_mode = OSTR_APPEND;
+                pos++;
+            }
+            pos++;
+            continue;
+        }
+
         if (argc == argn) {
             argn += ARG_BUFF;
             args = (char**) realloc(args, argn * sizeof(char*));
         }
+
         int n = STR_BUFF;
         int len = 0;
         char escape = 0;
@@ -169,6 +199,14 @@ char** ownsh_arg_splitter(char *s) {
                     args[argc][len] = '\\';
                     len++;
                 }
+            case '>':
+            case '<':
+                if (!inquotes && !escape
+                    && (s[pos] == '>' || s[pos] == '<')) {
+                    //pos--;
+                    stringended=1;
+                    break;
+                }
             default:
                 if (escape) {
                     escape = 0;
@@ -186,6 +224,24 @@ char** ownsh_arg_splitter(char *s) {
         args[argc][len] = '\0';
         glob_t* globs= (glob_t*)malloc(sizeof(glob_t));
         int res = ownsh_match_path(args[argc], globs);
+        if (writetostream != NULL) {
+            printf("streamredir %s\n", args[argc]);
+            if (!res) {
+                free(args[argc]);
+                for (int i = 0; i < globs->gl_pathc; ++i) {
+                    add_redirect_to_stream(writetostream, globs->gl_pathv[i]
+                    , stream_mode);
+                }
+                globfree(globs);
+            } else {
+                args[argc][len] = '\0';
+                add_redirect_to_stream(writetostream, args[argc] , stream_mode);
+                free(args[argc]);
+                args[argc] = NULL;
+            }
+            writetostream = NULL;
+            continue;
+        }
         if (!res) {
             free(args[argc]);
             for (int i = 0; i < globs->gl_pathc; ++i) {
@@ -211,4 +267,33 @@ char** ownsh_arg_splitter(char *s) {
     args = (char**) realloc(args, (argc+1)*sizeof(char*));
     args[argc] = NULL;
     return args;
+}
+
+stream_rdr init_stream_redirect() {
+    stream_rdr stream = (stream_rdr)malloc(sizeof(stream_rdr_st));
+    stream->fdc = 0;
+    stream->fdn = 1;
+    stream->fds = (char**)malloc(sizeof(char*));
+    stream->fds[0] = NULL;
+    stream->modes = (int*)malloc(sizeof(int));
+    stream->modes[0] = OSTR_NONE;
+    return stream;
+}
+
+void add_redirect_to_stream(stream_rdr* streamp, char* fd, int mode) {
+    if (streamp == NULL || *streamp == NULL) return;
+    int *fdn = &((*streamp)->fdn);
+    int *fdc = &((*streamp)->fdc);
+    char** fds = (*streamp)->fds;
+    int* modes = (*streamp)->modes;
+    if (*fdn == *fdc + 1) {
+        (*streamp)->fdn += 10;
+        (*streamp)->fds = (char**)realloc(fds, (*fdn+10) * sizeof(char*));
+        (*streamp)->modes = (int*)realloc(modes, (*fdn+10) * sizeof(int));
+    }
+    (*streamp)->modes[*fdc] = mode;
+    (*streamp)->fds[*fdc] = dupstr(fd);
+    (*streamp)->fdc++;
+    (*streamp)->fds[*fdc+1] = NULL;
+    (*streamp)->modes[*fdc+1] = OSTR_NONE;
 }
