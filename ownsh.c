@@ -97,12 +97,13 @@ void split_string(char *s, char ***result) {
             lastchar = s[pos];
             break;
         case '"':
+        case '\'':
             if (!inquoutes
                 && (lastchar == ' ' || lastchar == '\t' || lastchar == '\n')) {
                 parts++;
-                inquoutes=1;
+                inquoutes=s[pos];
                 lastchar='"';
-            } else if (lastchar != '\\') {
+            } else if (s[pos] == inquoutes && lastchar != '\\') {
                 inquoutes=0;
             }
             break; 
@@ -116,7 +117,7 @@ void split_string(char *s, char ***result) {
         pos++;
     }
     if (inquoutes)  {
-        fprintf(stderr, "Unterminated \"\n");
+        fprintf(stderr, "Unterminated %c\n", inquoutes);
         return;
     }
     *result = (char**)malloc((parts+1)*sizeof(char*));
@@ -131,10 +132,11 @@ void split_string(char *s, char ***result) {
             pos++;
         }
         spos = pos;
-        if (s[pos] == '"') {
+        if (s[pos] == '"' || s[pos] == '\'') {
             lastchar=' ';
+            inquoutes = s[pos];
             spos++; pos++;
-            while (s[pos] != '"' || lastchar == '\\') {
+            while (s[pos] != inquoutes || lastchar == '\\') {
                 lastchar=s[pos];
                 pos++;
             }
