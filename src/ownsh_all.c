@@ -11,6 +11,7 @@
 #include <sys/wait.h> //waitpid
 #include <dirent.h> // opendir
 #include <regex.h>
+#include <glob.h>
 const int ARG_MAX = 2097152;
 
 void ownsh_loop(void) {
@@ -33,9 +34,12 @@ int execute_command(char *s, int n) {
     int exitcode = 0;
     char **farg; // for cleanup
 
-    split_string(s, &args);
+    args = ownsh_arg_splitter(s);
     if (args == NULL) {
         return -1;
+    }
+    for (int i = 0; args[i] != NULL; i++) {
+        printf("%s\n", args[i]);
     }
     if (args[0] == NULL) {
         exitcode = -1;
@@ -72,97 +76,9 @@ cleanup:
     return exitcode;
 }
 
-void split_string(char *s, char ***result) {
-    if (*result != NULL) {
-        return; // or maybe free?
-    }
-    size_t parts = 0;
-    char lastchar = ' ';
-    size_t pos = 0;
-    char inquoutes=0;
-    while (s[pos] != '\0') {
-        switch (s[pos]) {
-        case ' ':
-        case '\t':
-        case '\n':
-            if (lastchar == '\\') {
-                lastchar = '.';
-                break; 
-            }
-            lastchar = s[pos];
-            break;
-        case '"':
-        case '\'':
-            if (!inquoutes
-                && (lastchar == ' ' || lastchar == '\t' || lastchar == '\n')) {
-                parts++;
-                inquoutes=s[pos];
-                lastchar='"';
-            } else if (s[pos] == inquoutes && lastchar != '\\') {
-                inquoutes=0;
-            }
-            break; 
-        default:
-            if (!inquoutes
-                && (lastchar == ' ' || lastchar == '\t' || lastchar == '\n')) {
-                parts++;
-            }
-            lastchar = s[pos];
-        }
-        pos++;
-    }
-    if (inquoutes)  {
-        fprintf(stderr, "Unterminated %c\n", inquoutes);
-        return;
-    }
-    *result = (char**)malloc((parts+1)*sizeof(char*));
-
-    lastchar = ' ';
-    pos = 0;
-    size_t spos = 0;
-    for (size_t i = 0; i < parts; ++i) {
-        while (s[pos] != '\0') {
-            if (s[pos] != ' ' && s[pos] != '\t' && s[pos] != '\n')
-                break;
-            pos++;
-        }
-        spos = pos;
-        if (s[pos] == '"' || s[pos] == '\'') {
-            lastchar=' ';
-            inquoutes = s[pos];
-            spos++; pos++;
-            while (s[pos] != inquoutes || lastchar == '\\') {
-                lastchar=s[pos];
-                pos++;
-            }
-            size_t len = pos - spos;
-            (*result)[i] = (char*)malloc((len+1)*sizeof(char));
-            strncpy((*result)[i], s+spos, len);
-            (*result)[i][len] = '\0';
-            pos++;
-            continue;
-        }
-        while (s[pos] != '\0') {
-            if (s[pos] != ' ' && s[pos] != '\t' && s[pos] != '\n'
-                || lastchar == '\\') {
-                lastchar = s[pos];
-                pos++;
-                continue;
-            }
-            break;
-        }
-        size_t len = pos - spos;
-        (*result)[i] = (char*)malloc((len+1)*sizeof(char));
-        strncpy((*result)[i], s+spos, len);
-        (*result)[i][len] = '\0';
-    }
-    (*result)[parts] = NULL;
-}
-
 void ownsh_init() {
     ownsh_readline_init();
 }
-
 
 char* program_pathfinder(char *name) {
     char *progpath = NULL;
