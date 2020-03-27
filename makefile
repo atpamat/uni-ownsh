@@ -5,13 +5,13 @@ INCDIR=include
 RELEASEFLAGS= #-Wall -Wextra -Werror
 CFLAGS= -std=c11 $(RELEASEFLAGS) -I$(BINDIR)
 
-LDLIBS=
+LDLIBS= -lreadline
 LDFLAGS=
 
-_DEPS = ownsh.h
+_DEPS = ownsh.h ownsh_util.h ownsh_readline.h ownsh_internal_cmds.h
 DEPS = $(patsubst %,$(INCDIR)/%,$(_DEPS))
 
-_OBJ = ownsh_all.o
+_OBJ = ownsh_all.o ownsh_util.o ownsh_internal_cmds.o ownsh_readline.o
 OBJ = $(patsubst %,$(BINDIR)/%,$(_OBJ))
 
 $(BINDIR)/ownsh: $(OBJ)

@@ -1,4 +1,7 @@
 #include "../include/ownsh.h"
+#include "../include/ownsh_readline.h"
+#include "../include/ownsh_internal_cmds.h"
+#include "../include/ownsh_util.h"
 #include <stdio.h> // fgets, fprintf, fflush
 #include <stdlib.h> // EXIT_SUCCESS, getenv, putenv, setenv
 #include <string.h> // strlen, strncpy
@@ -11,12 +14,14 @@
 const int ARG_MAX = 2097152;
 
 void ownsh_loop(void) {
-    char s[ARG_MAX];
+    char *s;
     while (1) {
-        fprintf(stdout, "\033[32;1mownsh$\033[0m ");
-        fflush(stdout);
-        if (fgets(s, ARG_MAX, stdin) != NULL) {
+        //fprintf(stdout, "\033[32;1mownsh$\033[0m ");
+        //fflush(stdout);
+        if ((s = ownsh_readline()) != NULL) {
+        //if (fgets(s, ARG_MAX, stdin) != NULL) {
             execute_command(s, strlen(s));
+            free(s);
         }
     }
 }
@@ -150,7 +155,7 @@ void split_string(char *s, char ***result) {
 }
 
 void ownsh_init() {
-
+    ownsh_readline_init();
 }
 
 
@@ -202,36 +207,4 @@ notfound:
     progpath = (char*)malloc(sizeof(char) * (strlen(name) + 1));
     strcpy(progpath, name);
     return progpath;
-}
-
-char** path_get_dirs(char *path) {
-    char** dirs = NULL;
-    size_t pos = 0;
-    size_t paths = 1;
-    while (path[pos] != '\0') {
-        if (path[pos] == ':') paths++;
-        pos++;
-    }
-    dirs = (char**)malloc(sizeof(char*) * paths);
-    paths = 0;
-    pos = 0;
-    while (path[pos] != '\0') {
-        if (path[pos] != '/') {
-            while (path[pos+1] != '\0' && path[pos] != ':')
-                pos++;
-            pos++;
-            continue;
-        }
-        size_t spos = pos;
-        while (path[pos] != '\0' && path[pos] != ':') {
-            pos++;
-        }
-        size_t len = pos - spos;
-        dirs[paths] = (char*)malloc(sizeof(char) * (len+1));
-        strncpy(dirs[paths], path+spos, len);
-        dirs[paths][len] = '\0';
-        paths++;
-    }
-    dirs[paths] = NULL;
-    return dirs;
 }
