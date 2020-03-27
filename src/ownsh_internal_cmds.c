@@ -1,8 +1,10 @@
 #include "../include/ownsh_internal_cmds.h"
 #include <stdlib.h>
+#include <stdio.h>
+#include <unistd.h>
 #include <string.h>
 
-extern const ownshcmd const ownsh_command_set[] = { 
+const ownshcmd const ownsh_command_set[] = { 
     {"exit", *ownsh_cmd_exit},
     {"cd", *ownsh_cmd_cd}
 };
@@ -12,7 +14,16 @@ void ownsh_cmd_exit(char **argv) {
 }
 
 void ownsh_cmd_cd(char **argv) {
-
+    char *dst = argv[1];
+    if (dst == NULL)
+        dst = getenv("HOME");
+    if (dst == NULL) {
+        fprintf(stderr, "Unspecified destination\n");
+        return;
+    }
+    if (chdir(dst)) {
+        perror("ownsh");
+    }
 }
 
 ownshcmdf ownsh_get_cmd_by_name(char *name) {

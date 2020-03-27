@@ -50,7 +50,7 @@ int execute_command(char *s, int n) {
 
     pid_t pid = fork();
     if (pid == -1) {
-        exitcode = 0; // read errno
+        perror("ownsh");
         goto cleanup;
     }
     if (pid == 0) { // child process
