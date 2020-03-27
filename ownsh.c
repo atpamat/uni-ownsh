@@ -6,6 +6,7 @@
 #include <stdlib.h> // exit
 #include <sys/wait.h> //waitpid
 #include <dirent.h> // opendir
+#include <regex.h>
 const int ARG_MAX = 2097152;
 
 void ownsh_init(void);
@@ -43,6 +44,9 @@ int execute_command(char *s, int n) {
     char **farg; // for cleanup
 
     split_string(s, &args);
+    if (args == NULL) {
+        return -1;
+    }
     if (args[0] == NULL) {
         exitcode = -1;
         goto cleanup;
@@ -80,6 +84,7 @@ void split_string(char *s, char ***result) {
     size_t parts = 0;
     char lastchar = ' ';
     size_t pos = 0;
+    char inquoutes=0;
     while (s[pos] != '\0') {
         switch (s[pos]) {
         case ' ':
@@ -91,13 +96,28 @@ void split_string(char *s, char ***result) {
             }
             lastchar = s[pos];
             break;
+        case '"':
+            if (!inquoutes
+                && (lastchar == ' ' || lastchar == '\t' || lastchar == '\n')) {
+                parts++;
+                inquoutes=1;
+                lastchar='"';
+            } else if (lastchar != '\\') {
+                inquoutes=0;
+            }
+            break; 
         default:
-            if (lastchar == ' ' || lastchar == '\t' || lastchar == '\n') {
+            if (!inquoutes
+                && (lastchar == ' ' || lastchar == '\t' || lastchar == '\n')) {
                 parts++;
             }
             lastchar = s[pos];
         }
         pos++;
+    }
+    if (inquoutes)  {
+        fprintf(stderr, "Unterminated \"\n");
+        return;
     }
     *result = (char**)malloc((parts+1)*sizeof(char*));
 
@@ -111,6 +131,20 @@ void split_string(char *s, char ***result) {
             pos++;
         }
         spos = pos;
+        if (s[pos] == '"') {
+            lastchar=' ';
+            spos++; pos++;
+            while (s[pos] != '"' || lastchar == '\\') {
+                lastchar=s[pos];
+                pos++;
+            }
+            size_t len = pos - spos;
+            (*result)[i] = (char*)malloc((len+1)*sizeof(char));
+            strncpy((*result)[i], s+spos, len);
+            (*result)[i][len] = '\0';
+            pos++;
+            continue;
+        }
         while (s[pos] != '\0') {
             if (s[pos] != ' ' && s[pos] != '\t' && s[pos] != '\n'
                 || lastchar == '\\') {
